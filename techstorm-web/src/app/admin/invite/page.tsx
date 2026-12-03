@@ -8,10 +8,10 @@ import toast from "react-hot-toast";
 
 export default function InvitePage() {
   const router = useRouter();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{ name: string; email: string; role: UserRole }>({
     name: "",
     email: "",
-    role: "MENTOR" as UserRole | "ADMIN"
+    role: UserRole.MENTOR,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -30,7 +30,7 @@ export default function InvitePage() {
 
     if (result.success) {
       toast.success(`Invitation sent to ${formData.email}`);
-      setFormData({ name: "", email: "", role: "MENTOR" });
+      setFormData({ name: "", email: "", role: UserRole.MENTOR });
       router.refresh();
     } else {
       toast.error(result.error || "Failed to send invitation");
@@ -75,15 +75,15 @@ export default function InvitePage() {
             <div className="grid grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => setFormData({ ...formData, role: "MENTOR" })}
+                onClick={() => setFormData({ ...formData, role: UserRole.MENTOR })}
                 className={`p-4 rounded-xl border-2 text-left transition-all ${
-                  formData.role === "MENTOR"
+                  formData.role === UserRole.MENTOR
                     ? "border-brand-teal bg-brand-teal/5 ring-1 ring-brand-teal"
                     : "border-slate-100 hover:border-slate-200 bg-white"
                 }`}
               >
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-2 ${
-                    formData.role === "MENTOR" ? "bg-brand-teal text-white" : "bg-slate-100 text-slate-400"
+                    formData.role === UserRole.MENTOR ? "bg-brand-teal text-white" : "bg-slate-100 text-slate-400"
                 }`}>
                     <i className="fas fa-chalkboard-teacher"></i>
                 </div>
@@ -93,15 +93,15 @@ export default function InvitePage() {
 
               <button
                 type="button"
-                onClick={() => setFormData({ ...formData, role: "ADMIN" })}
+                onClick={() => setFormData({ ...formData, role: UserRole.ADMIN })}
                 className={`p-4 rounded-xl border-2 text-left transition-all ${
-                  formData.role === "ADMIN"
+                  formData.role === UserRole.ADMIN
                     ? "border-purple-600 bg-purple-50 ring-1 ring-purple-600"
                     : "border-slate-100 hover:border-slate-200 bg-white"
                 }`}
               >
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-2 ${
-                    formData.role === "ADMIN" ? "bg-purple-600 text-white" : "bg-slate-100 text-slate-400"
+                    formData.role === UserRole.ADMIN ? "bg-purple-600 text-white" : "bg-slate-100 text-slate-400"
                 }`}>
                     <i className="fas fa-user-shield"></i>
                 </div>

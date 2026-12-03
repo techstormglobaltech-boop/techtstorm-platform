@@ -24,24 +24,26 @@ export default async function MenteeLayout({
 
   const isExpired = session?.error === "SessionExpired";
   if (!session?.user || isExpired) {
-    redirect(isExpired ? "/login?reason=session_expired&callbackUrl=/mentee" : "/login?callbackUrl=/mentee");
+    redirect(
+      isExpired
+        ? "/login?reason=session_expired&callbackUrl=/mentee"
+        : "/login?callbackUrl=/mentee"
+    );
   }
 
-  // Strict Role Check: Mentors should be redirected to their instructor portal
   if (session.user.role === UserRole.MENTOR) {
     redirect("/mentor");
   }
 
   const profile = await getMyProfile();
+  // Explicitly pick safe fields so backend accessToken is never serialized to Client Components
   const currentUser = {
-    ...session.user,
-    ...(profile?.name ? { name: profile.name } : {}),
-    ...(profile?.image ? { image: profile.image } : {}),
+    id: session.user.id,
+    name: profile?.name ?? session.user.name,
+    email: session.user.email,
+    image: profile?.image ?? session.user.image,
+    role: session.user.role,
   };
 
-  return (
-    <MenteeLayoutClient user={currentUser}>
-      {children}
-    </MenteeLayoutClient>
-  );
+  return <MenteeLayoutClient user={currentUser}>{children}</MenteeLayoutClient>;
 }

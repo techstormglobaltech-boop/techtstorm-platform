@@ -167,39 +167,53 @@ export class ReportsService {
   }
 
   async getMentorStats(mentorId: string) {
-    const [coursesCount, studentCount, pendingEnrollmentsCount, quizAttempts, lessonProgress] =
-      await Promise.all([
-        this.prisma.course.count({ where: { instructorId: mentorId } }),
-        this.prisma.enrollment.count({
-          where: {
-            course: { instructorId: mentorId },
-            status: 'APPROVED',
-          },
-        }),
-        this.prisma.enrollment.count({
-          where: {
-            course: { instructorId: mentorId },
-            status: 'PENDING',
-          },
-        }),
-        this.prisma.quizAttempt.findMany({
-          where: {
-            quiz: {
-              lesson: {
-                module: { course: { instructorId: mentorId } },
-              },
-            },
-          },
-          select: { score: true, totalQuestions: true },
-        }),
-        this.prisma.lessonProgress.findMany({
-          where: {
+    const [
+      coursesCount,
+      studentCount,
+      pendingEnrollmentsCount,
+      quizAttempts,
+      totalProgressCount,
+      completedProgressCount,
+    ] = await Promise.all([
+      this.prisma.course.count({ where: { instructorId: mentorId } }),
+      this.prisma.enrollment.count({
+        where: {
+          course: { instructorId: mentorId },
+          status: 'APPROVED',
+        },
+      }),
+      this.prisma.enrollment.count({
+        where: {
+          course: { instructorId: mentorId },
+          status: 'PENDING',
+        },
+      }),
+      this.prisma.quizAttempt.findMany({
+        where: {
+          quiz: {
             lesson: {
               module: { course: { instructorId: mentorId } },
             },
           },
-        }),
-      ]);
+        },
+        select: { score: true, totalQuestions: true },
+      }),
+      this.prisma.lessonProgress.count({
+        where: {
+          lesson: {
+            module: { course: { instructorId: mentorId } },
+          },
+        },
+      }),
+      this.prisma.lessonProgress.count({
+        where: {
+          isCompleted: true,
+          lesson: {
+            module: { course: { instructorId: mentorId } },
+          },
+        },
+      }),
+    ]);
 
     const recentEnrollments = await this.prisma.enrollment.findMany({
       where: {
@@ -213,23 +227,16 @@ export class ReportsService {
       },
     });
 
-    // Calculate Avg Score
+    const validAttempts = quizAttempts.filter((a) => a.totalQuestions > 0);
     const avgScore =
-      quizAttempts.length > 0
-        ? (quizAttempts.reduce(
-            (acc, curr) => acc + curr.score / curr.totalQuestions,
-            0,
-          ) /
-            quizAttempts.length) *
+      validAttempts.length > 0
+        ? (validAttempts.reduce((acc, curr) => acc + curr.score / curr.totalQuestions, 0) /
+            validAttempts.length) *
           100
         : 0;
 
-    // Calculate Completion Rate
-    const totalCompleted = lessonProgress.filter((p) => p.isCompleted).length;
     const completionRate =
-      lessonProgress.length > 0
-        ? (totalCompleted / lessonProgress.length) * 100
-        : 0;
+      totalProgressCount > 0 ? Math.min(100, (completedProgressCount / totalProgressCount) * 100) : 0;
 
     // Fetch AI Insights
     const aiInsights = await this.aiService.generateMentorInsights({
@@ -258,22 +265,25 @@ export class ReportsService {
       totalCourses,
       totalEnrollments,
       totalCompletedLessons,
-      totalLessons,
       categoryCounts,
-      approvedCoursesRevenue,
+      coursesWithEnrollmentAndLessons,
     ] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.course.count(),
       this.prisma.enrollment.count({ where: { status: 'APPROVED' } }),
       this.prisma.lessonProgress.count({ where: { isCompleted: true } }),
-      this.prisma.lesson.count(),
       this.prisma.course.groupBy({
         by: ['category'],
-        _count: { id: true }
+        _count: { id: true },
       }),
       this.prisma.course.findMany({
         select: {
           price: true,
+          modules: {
+            select: {
+              _count: { select: { lessons: true } },
+            },
+          },
           _count: {
             select: {
               enrollments: {
@@ -285,11 +295,18 @@ export class ReportsService {
       }),
     ]);
 
-    const completionRate = totalLessons > 0 ? (totalCompletedLessons / totalLessons) * 100 : 0;
-    const revenue = approvedCoursesRevenue.reduce(
-      (sum, c) => sum + (c.price || 0) * c._count.enrollments,
-      0,
-    );
+    let totalPossibleCompletions = 0;
+    let revenue = 0;
+    for (const c of coursesWithEnrollmentAndLessons) {
+      const courseLessons = c.modules.reduce((acc, m) => acc + m._count.lessons, 0);
+      totalPossibleCompletions += courseLessons * c._count.enrollments;
+      revenue += (c.price || 0) * c._count.enrollments;
+    }
+
+    const completionRate =
+      totalPossibleCompletions > 0
+        ? Math.min(100, (totalCompletedLessons / totalPossibleCompletions) * 100)
+        : 0;
     
     const topCategories = categoryCounts.map(c => ({
       name: c.category || 'Uncategorized',

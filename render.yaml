@@ -10,12 +10,18 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20.11.0
+      - key: NODE_ENV
+        value: production
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: FRONTEND_URL
+        sync: false
+      - key: AI_ENGINE_API_KEY
+        sync: false
       - key: AI_ENGINE_URL
         fromService:
           type: web
@@ -34,8 +40,16 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.0
+      - key: ENVIRONMENT
+        value: production
+      - key: AI_ENGINE_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
       - key: GOOGLE_API_KEY
         sync: false
       - key: OPENAI_API_KEY
+        sync: false
+      - key: HF_TOKEN
         sync: false
     autoDeploy: true

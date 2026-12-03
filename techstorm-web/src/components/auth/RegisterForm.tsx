@@ -20,7 +20,7 @@ export default function RegisterForm() {
     if (result.success) {
       setEmail(formData.get("email") as string);
       setIsSuccess(true);
-      return { success: result.message };
+      return { success: result.success };
     }
     return { error: result.error };
   };

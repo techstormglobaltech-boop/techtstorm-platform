@@ -10,7 +10,8 @@ export const metadata: Metadata = {
 
 async function getPrivacyPolicy() {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/legal/PRIVACY_POLICY`, { 
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+    const res = await fetch(`${apiUrl}/legal/PRIVACY_POLICY`, { 
       next: { revalidate: 3600 } // Cache for 1 hour
     });
     if (!res.ok) return null;

@@ -8,8 +8,10 @@ const nextConfig: NextConfig = {
       : 'http://localhost:3000'),
   },
   reactCompiler: true,
-  typescript: {
-    ignoreBuildErrors: true,
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '50mb',
+    },
   },
   images: {
     remotePatterns: [

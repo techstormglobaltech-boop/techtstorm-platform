@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 
@@ -18,15 +18,25 @@ export class BlogService {
   }
 
   async getPostBySlug(slug: string) {
-    const post = await this.prisma.blogPost.findUnique({
-      where: { slug },
-      include: { author: { select: { name: true, image: true, title: true, bio: true, twitterUrl: true, linkedinUrl: true } } },
+    const post = await this.prisma.blogPost.findFirst({
+      where: { slug, isPublished: true },
+      include: {
+        author: {
+          select: {
+            name: true,
+            image: true,
+            title: true,
+            bio: true,
+            twitterUrl: true,
+            linkedinUrl: true,
+          },
+        },
+      },
     });
     if (!post) throw new NotFoundException('Blog post not found');
     return post;
   }
 
-  // Admin Endpoints
   async getAllPosts() {
     return this.prisma.blogPost.findMany({
       orderBy: { createdAt: 'desc' },
@@ -35,21 +45,34 @@ export class BlogService {
   }
 
   async createPost(data: any, authorId: string) {
-    // Basic slug generation from title
-    let slug = data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
-    
-    // Check if slug exists
+    if (!data?.title || typeof data.title !== 'string') {
+      throw new BadRequestException('Title is required');
+    }
+
+    let slug = data.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '');
+    if (!slug) slug = `post-${Date.now()}`;
+
     const existing = await this.prisma.blogPost.findUnique({ where: { slug } });
     if (existing) {
       slug = `${slug}-${Date.now()}`;
     }
 
+    const isPublished = Boolean(data.isPublished);
     return this.prisma.blogPost.create({
       data: {
-        ...data,
+        title: data.title,
+        excerpt: data.excerpt ?? null,
+        content: data.content ?? '',
+        coverImage: data.coverImage ?? null,
+        tags: Array.isArray(data.tags) ? data.tags.filter((t: any) => typeof t === 'string') : [],
+        readTime: typeof data.readTime === 'number' ? data.readTime : 5,
+        isPublished,
         slug,
         authorId,
-        publishedAt: data.isPublished ? new Date() : null,
+        publishedAt: isPublished ? new Date() : null,
       },
     });
   }
@@ -58,11 +81,22 @@ export class BlogService {
     const post = await this.prisma.blogPost.findUnique({ where: { id } });
     if (!post) throw new NotFoundException('Post not found');
 
-    const updateData: any = { ...data };
-    if (data.isPublished && !post.isPublished) {
-      updateData.publishedAt = new Date();
-    } else if (data.isPublished === false) {
-      updateData.publishedAt = null;
+    const updateData: any = {};
+    if (data.title !== undefined) updateData.title = data.title;
+    if (data.excerpt !== undefined) updateData.excerpt = data.excerpt;
+    if (data.content !== undefined) updateData.content = data.content;
+    if (data.coverImage !== undefined) updateData.coverImage = data.coverImage;
+    if (Array.isArray(data.tags)) {
+      updateData.tags = data.tags.filter((t: any) => typeof t === 'string');
+    }
+    if (typeof data.readTime === 'number') updateData.readTime = data.readTime;
+    if (typeof data.isPublished === 'boolean') {
+      updateData.isPublished = data.isPublished;
+      if (data.isPublished && !post.isPublished) {
+        updateData.publishedAt = new Date();
+      } else if (!data.isPublished) {
+        updateData.publishedAt = null;
+      }
     }
 
     return this.prisma.blogPost.update({
@@ -75,11 +109,7 @@ export class BlogService {
     return this.prisma.blogPost.delete({ where: { id } });
   }
 
-  // AI Assistant endpoint for the Admin editor
   async draftWithAi(outline: string) {
-    // Instead of adding a dedicated AI method, we just use the existing HTTP service or prompt
-    // Assuming AiService has a method or we build one here.
-    // For now, let's call the generic generation endpoint on HuggingFace through AiService.
     return this.aiService.enhanceBlog(outline);
   }
 }

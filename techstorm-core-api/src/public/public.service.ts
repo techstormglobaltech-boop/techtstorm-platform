@@ -68,7 +68,7 @@ export class PublicService {
       where: { id },
       include: {
         instructor: {
-          select: { name: true, image: true, email: true, bio: true, title: true },
+          select: { name: true, image: true, bio: true, title: true },
         },
         modules: {
           include: {

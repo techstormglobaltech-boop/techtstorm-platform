@@ -32,13 +32,22 @@ export class StudentsController {
   }
 
   @Post('quizzes/:id/submit')
-  submitQuiz(@Request() req, @Param('id') quizId: string, @Body() body: { score: number, totalQuestions: number }) {
-    return this.studentsService.submitQuiz(req.user.userId, quizId, body.score, body.totalQuestions);
+  submitQuiz(
+    @Request() req,
+    @Param('id') quizId: string,
+    @Body() body: { answers: Record<string, string> },
+  ) {
+    return this.studentsService.submitQuiz(req.user.userId, quizId, body?.answers || {});
   }
 
   @Post('assignments/:id/submit')
-  submitAssignment(@Request() req, @Param('id') assignmentId: string, @Body('content') content: string) {
-    return this.studentsService.submitAssignment(req.user.userId, assignmentId, content);
+  submitAssignment(
+    @Request() req,
+    @Param('id') assignmentId: string,
+    @Body('content') content: string,
+    @Body('fileUrl') fileUrl?: string,
+  ) {
+    return this.studentsService.submitAssignment(req.user.userId, assignmentId, content, fileUrl);
   }
 
   @Get('achievements')

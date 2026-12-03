@@ -28,13 +28,26 @@ export class UsersService {
     return this.prisma.user.update({
       where: { id: userId },
       data: {
-        name: data.name,
-        image: data.image,
-        title: data.title,
-        bio: data.bio,
-        linkedinUrl: data.linkedinUrl,
-        githubUrl: data.githubUrl,
-        twitterUrl: data.twitterUrl,
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.image !== undefined && { image: data.image }),
+        ...(data.title !== undefined && { title: data.title }),
+        ...(data.bio !== undefined && { bio: data.bio }),
+        ...(data.linkedinUrl !== undefined && { linkedinUrl: data.linkedinUrl }),
+        ...(data.githubUrl !== undefined && { githubUrl: data.githubUrl }),
+        ...(data.twitterUrl !== undefined && { twitterUrl: data.twitterUrl }),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        image: true,
+        role: true,
+        title: true,
+        bio: true,
+        linkedinUrl: true,
+        githubUrl: true,
+        twitterUrl: true,
+        createdAt: true,
       },
     });
   }

@@ -10,7 +10,8 @@ export const metadata: Metadata = {
 
 async function getTermsOfService() {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/legal/TERMS_OF_SERVICE`, { 
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+    const res = await fetch(`${apiUrl}/legal/TERMS_OF_SERVICE`, { 
       next: { revalidate: 3600 } // Cache for 1 hour
     });
     if (!res.ok) return null;

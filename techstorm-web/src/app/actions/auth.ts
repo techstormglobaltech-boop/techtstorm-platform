@@ -45,13 +45,20 @@ export async function register(formData: FormData) {
   }
 }
 
+function sanitizeCallbackUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  // Only permit safe app-relative paths (blocks //evil.com, https://..., javascript:...)
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/login")) {
+    return undefined;
+  }
+  return trimmed;
+}
+
 export async function authenticate(prevState: string | undefined, formData: FormData) {
   const email = formData.get("email")?.toString();
   const password = formData.get("password")?.toString();
-  const rawCallbackUrl = formData.get("callbackUrl")?.toString();
-  const callbackUrl = rawCallbackUrl && !rawCallbackUrl.startsWith("/login") && rawCallbackUrl.trim() !== ""
-    ? rawCallbackUrl 
-    : undefined;
+  const callbackUrl = sanitizeCallbackUrl(formData.get("callbackUrl")?.toString());
 
   if (!email || !password) {
     return "Please provide both email and password.";

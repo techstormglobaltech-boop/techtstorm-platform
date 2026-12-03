@@ -522,10 +522,46 @@ export default function StudentsManager({ initialStudents, initialTab = "ACTIVE"
                                             whileHover={{ y: -2 }}
                                             className="p-3 bg-white border border-slate-100 rounded-lg space-y-2 shadow-sm"
                                         >
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-xs font-bold text-brand-dark">{sub.assignment?.title || "Assignment"}</span>
-                                                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded uppercase ${sub.status === 'GRADED' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                                                    {sub.status}
+                                            <div className="flex justify-between items-start gap-2">
+                                                <div>
+                                                    {(sub.assignment?.lesson?.module?.title || sub.assignment?.lesson?.title) && (
+                                                        <div className="text-[9px] text-slate-400 font-medium">
+                                                            {sub.assignment?.lesson?.module?.title ? `${sub.assignment.lesson.module.title} • ` : ""}
+                                                            {sub.assignment?.lesson?.title || ""}
+                                                        </div>
+                                                    )}
+                                                    <span className="text-xs font-bold text-brand-dark">{sub.assignment?.title || "Assignment"}</span>
+                                                </div>
+                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shrink-0 ${
+                                                    sub.status === 'PENDING'
+                                                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                        : sub.feedback?.includes("Approved & Passed") || (sub.status === 'GRADED' && !sub.grade?.toLowerCase().includes("needs revision"))
+                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                        : sub.feedback?.includes("Changes Requested") || sub.grade?.includes("Needs Revision")
+                                                        ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                                                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                }`}>
+                                                    {sub.status === 'PENDING' ? (
+                                                        <>
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                                            {sub.feedback ? 'Needs Review (Revised)' : 'Pending'}
+                                                        </>
+                                                    ) : sub.feedback?.includes("Approved & Passed") || (sub.status === 'GRADED' && !sub.grade?.toLowerCase().includes("needs revision")) ? (
+                                                        <>
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                            Graded
+                                                        </>
+                                                    ) : sub.feedback?.includes("Changes Requested") || sub.grade?.includes("Needs Revision") ? (
+                                                        <>
+                                                            <i className="fas fa-undo text-[8px] text-amber-600"></i>
+                                                            Revision
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                            Graded
+                                                        </>
+                                                    )}
                                                 </span>
                                             </div>
                                             {sub.status === 'GRADED' ? (

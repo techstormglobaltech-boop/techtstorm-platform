@@ -7,6 +7,7 @@ interface FileUploaderProps {
   label?: string;
   bucket?: string;
   accept?: string;
+  inviteToken?: string;
   onUploadComplete: (url: string, fileData: any) => void;
   defaultValue?: string;
 }
@@ -14,7 +15,8 @@ interface FileUploaderProps {
 export default function FileUploader({ 
   label = "Upload File", 
   bucket = "course-content", 
-  accept = "*", 
+  accept = "*",
+  inviteToken,
   onUploadComplete,
   defaultValue
 }: FileUploaderProps) {
@@ -30,6 +32,9 @@ export default function FileUploader({
     const formData = new FormData();
     formData.append("file", file);
     formData.append("bucket", bucket);
+    if (inviteToken) {
+      formData.append("inviteToken", inviteToken);
+    }
 
     try {
       const res = await fetch("/api/upload", {

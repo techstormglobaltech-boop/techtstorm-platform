@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getGalleryImages } from "@/app/actions/gallery";
 import GalleryManager from "@/components/admin/GalleryManager";
 

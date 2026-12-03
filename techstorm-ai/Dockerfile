@@ -1,21 +1,19 @@
-FROM python:3.9-slim
+FROM python:3.11-slim
 
-# Set working directory
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PORT=7860
+
 WORKDIR /app
 
-# Copy requirements and install dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the rest of the application code
-COPY . .
+RUN useradd --create-home --shell /bin/bash appuser
+COPY --chown=appuser:appuser app ./app
 
-# Set environment variables for huggingface space
-# Hugging Face Spaces sets PORT=7860 by default for Docker spaces
-ENV PORT=7860
+USER appuser
 
-# Expose the port
 EXPOSE 7860
 
-# Start the FastAPI application using uvicorn
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860}"]

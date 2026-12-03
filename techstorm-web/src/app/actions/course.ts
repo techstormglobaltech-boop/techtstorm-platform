@@ -6,8 +6,8 @@ import { fetchApi } from "@/lib/api-client";
 export async function getCourses() {
   try {
     return await fetchApi("/courses");
-  } catch (error) {
-    console.error("Failed to fetch courses:", error);
+  } catch (error: any) {
+    console.warn("Could not reach API for /courses:", error?.message || error);
     return [];
   }
 }

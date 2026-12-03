@@ -17,8 +17,26 @@ export class AuthController {
     return this.authService.verifyEmail(token);
   }
 
+  @Post('verify-invite')
+  async verifyInvite(@Body('token') token: string) {
+    return this.authService.verifyInviteToken(token);
+  }
+
   @Post('setup-account')
-  async setupAccount(@Body() body: { token: string; password: string; name?: string; image?: string; title?: string; bio?: string; linkedinUrl?: string; githubUrl?: string; twitterUrl?: string }) {
+  async setupAccount(
+    @Body()
+    body: {
+      token: string;
+      password: string;
+      name?: string;
+      image?: string;
+      title?: string;
+      bio?: string;
+      linkedinUrl?: string;
+      githubUrl?: string;
+      twitterUrl?: string;
+    },
+  ) {
     const { token, password, name, ...profileData } = body;
     return this.authService.setupAccount(token, password, name, profileData);
   }

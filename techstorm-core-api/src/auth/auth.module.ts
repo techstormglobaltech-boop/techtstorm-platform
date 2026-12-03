@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { PrismaModule } from '../prisma/prisma.module';
+import { resolveJwtSecret } from './jwt-secret.util';
 
 @Module({
   imports: [
@@ -14,7 +15,7 @@ import { PrismaModule } from '../prisma/prisma.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET') || process.env.AUTH_SECRET || 'fallback_secret_do_not_use_in_prod',
+        secret: resolveJwtSecret(configService),
         signOptions: { expiresIn: configService.get<string>('JWT_EXPIRES_IN') || '30d' },
       }),
       inject: [ConfigService],

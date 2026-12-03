@@ -5,6 +5,13 @@ import { useCookieConsent } from "./ui/CookieConsentProvider";
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
+declare global {
+  interface Window {
+    gtag?: (...args: any[]) => void;
+    dataLayer?: any[];
+  }
+}
+
 export default function GoogleAnalytics() {
   const { consent } = useCookieConsent();
   const pathname = usePathname();
@@ -18,7 +25,6 @@ export default function GoogleAnalytics() {
   // 1. Update Consent Mode when the user's preferences change
   useEffect(() => {
     if (measurementId && window.gtag) {
-      // @ts-expect-error - gtag defined in script below
       window.gtag('consent', 'update', {
         'analytics_storage': consent?.analytics ? 'granted' : 'denied',
         'ad_storage': consent?.marketing ? 'granted' : 'denied',
@@ -33,8 +39,7 @@ export default function GoogleAnalytics() {
     if (measurementId && window.gtag) {
       const timeoutId = setTimeout(() => {
         const url = pathname + (searchParams.toString() ? `?${searchParams.toString()}` : "");
-        // @ts-expect-error
-        window.gtag('config', measurementId, {
+        window.gtag?.('config', measurementId, {
           page_path: url,
           page_title: document.title,
         });

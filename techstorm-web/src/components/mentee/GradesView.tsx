@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import RichMarkdownContent from "@/components/ui/RichMarkdownContent";
 
 interface GradesViewProps {
   gradebook: any[];
@@ -136,23 +137,50 @@ export default function GradesView({ gradebook }: GradesViewProps) {
                                         <h4 className="font-bold text-brand-dark text-sm">{assign.title}</h4>
                                         <p className="text-xs text-slate-500 mt-1">Lesson: {assign.lessonTitle}</p>
                                     </div>
-                                    <span className={`px-2.5 py-1 rounded text-xs font-bold uppercase tracking-wide ${
-                                        assign.status === 'GRADED' ? 'bg-green-100 text-green-700' :
-                                        assign.status === 'PENDING' ? 'bg-amber-100 text-amber-700' :
-                                        'bg-slate-100 text-slate-500'
-                                    }`}>
-                                        {assign.status === 'PENDING' ? 'Submitted' : assign.status}
-                                    </span>
+                                    {assign.status === 'PENDING' ? (
+                                        <span className="px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 border border-amber-200">
+                                            <i className="fas fa-hourglass-half text-amber-600 text-[10px]"></i>
+                                            <span>{assign.feedback ? 'Revision Submitted' : 'Submitted'}</span>
+                                        </span>
+                                    ) : assign.feedback?.includes("Approved & Passed") || (assign.status === 'GRADED' && !assign.grade?.toLowerCase().includes("needs revision")) ? (
+                                        <span className="px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                            <i className="fas fa-check-circle text-emerald-600 text-[10px]"></i>
+                                            <span>Graded</span>
+                                        </span>
+                                    ) : assign.feedback?.includes("Changes Requested") || assign.grade?.includes("Needs Revision") ? (
+                                        <span className="px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 bg-amber-100 text-amber-800 border border-amber-300">
+                                            <i className="fas fa-undo text-[10px] text-amber-600"></i>
+                                            <span>Revision Requested</span>
+                                        </span>
+                                    ) : (
+                                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 ${
+                                            assign.status === 'GRADED' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' :
+                                            'bg-slate-100 text-slate-500'
+                                        }`}>
+                                            <i className="fas fa-check-circle text-emerald-600 text-[10px]"></i>
+                                            <span>Graded</span>
+                                        </span>
+                                    )}
                                 </div>
                                 
                                 {assign.status === 'GRADED' && (
-                                    <div className="mt-3 bg-green-50/50 border border-green-100 rounded-lg p-3">
+                                    <div className="mt-3 bg-emerald-50/60 border border-emerald-200/80 rounded-xl p-3.5 space-y-2">
                                         <div className="flex justify-between items-center mb-1">
-                                            <span className="text-xs font-bold text-green-800">Grade: {assign.grade}</span>
-                                            {assign.submittedAt && <span className="text-[10px] text-slate-400">Graded on {format(new Date(assign.submittedAt), 'MMM d, yyyy')}</span>}
+                                            <span className="text-xs font-bold font-mono text-emerald-800 flex items-center gap-1.5">
+                                                <i className="fas fa-award text-amber-500"></i>
+                                                Grade: {assign.grade}
+                                            </span>
+                                            {assign.submittedAt && (
+                                                <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                                                    <i className="far fa-calendar-alt text-slate-400"></i>
+                                                    {format(new Date(assign.submittedAt), 'MMM d, yyyy')}
+                                                </span>
+                                            )}
                                         </div>
                                         {assign.feedback && (
-                                            <p className="text-xs text-green-700 italic">"{assign.feedback}"</p>
+                                            <div className="p-3 bg-white rounded-lg border border-emerald-100 text-xs text-slate-700 shadow-2xs">
+                                                <RichMarkdownContent content={assign.feedback} />
+                                            </div>
                                         )}
                                     </div>
                                 )}

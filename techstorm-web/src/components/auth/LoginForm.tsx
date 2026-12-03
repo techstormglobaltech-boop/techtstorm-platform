@@ -4,22 +4,48 @@ import { useActionState } from "react";
 import { authenticate } from "@/app/actions/auth";
 import Link from "next/link";
 
-export default function LoginForm() {
+interface LoginFormProps {
+  callbackUrl?: string;
+  reason?: string;
+  verified?: boolean;
+  setupSuccess?: boolean;
+}
+
+export default function LoginForm({
+  callbackUrl,
+  reason,
+  verified,
+  setupSuccess,
+}: LoginFormProps) {
   const [errorMessage, dispatch, isPending] = useActionState(authenticate, undefined);
 
   return (
-    <div className="w-full max-w-md p-8 space-y-8 bg-white rounded-xl shadow-lg border border-slate-100">
+    <div className="w-full max-w-md p-8 space-y-6 bg-white rounded-xl shadow-lg border border-slate-100">
       <div className="text-center">
-        <h2 className="mt-6 text-3xl font-extrabold text-brand-dark">
-          Welcome Back
-        </h2>
-        <p className="mt-2 text-sm text-text-gray">
-          Sign in to your account
-        </p>
+        <h2 className="mt-2 text-3xl font-extrabold text-brand-dark">Welcome Back</h2>
+        <p className="mt-2 text-sm text-text-gray">Sign in to your account</p>
       </div>
-      <form action={dispatch} className="mt-8 space-y-6">
-        <div className="rounded-md shadow-sm -space-y-px">
-          <div className="mb-4">
+
+      {reason === "session_expired" && (
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
+          Your session has expired. Please sign in again to continue.
+        </div>
+      )}
+      {verified && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
+          Email verified! You can now sign in to your account.
+        </div>
+      )}
+      {setupSuccess && (
+        <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">
+          Account setup complete! Sign in with your new password.
+        </div>
+      )}
+
+      <form action={dispatch} className="space-y-5">
+        {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
+        <div className="rounded-md shadow-sm space-y-4">
+          <div>
             <label htmlFor="email" className="sr-only">
               Email address
             </label>
@@ -50,21 +76,12 @@ export default function LoginForm() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between">
-          <div className="flex items-center">
-            <input
-              id="remember-me"
-              name="remember-me"
-              type="checkbox"
-              className="h-4 w-4 text-brand-teal focus:ring-brand-teal border-gray-300 rounded"
-            />
-            <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-900">
-              Remember me
-            </label>
-          </div>
-
+        <div className="flex items-center justify-end">
           <div className="text-sm">
-            <Link href="/forgot-password" className="font-medium text-brand-teal hover:text-[#006066]">
+            <Link
+              href="/forgot-password"
+              className="font-medium text-brand-teal hover:text-[#006066]"
+            >
               Forgot your password?
             </Link>
           </div>
@@ -79,22 +96,18 @@ export default function LoginForm() {
             {isPending ? "Signing in..." : "Sign in"}
           </button>
         </div>
-        
-        <div className="flex h-8 items-end space-x-1" aria-live="polite" aria-atomic="true">
-          {errorMessage && (
-            <>
-              <p className="text-sm text-red-500">{errorMessage}</p>
-            </>
-          )}
+
+        <div className="min-h-6 flex items-center" aria-live="polite" aria-atomic="true">
+          {errorMessage && <p className="text-sm text-red-500">{errorMessage}</p>}
         </div>
       </form>
-      
+
       <div className="text-center text-sm">
         <p className="text-text-gray">
-            Don't have an account?{" "}
-            <Link href="/register" className="font-medium text-brand-teal hover:text-[#006066]">
-                Sign up
-            </Link>
+          Don&apos;t have an account?{" "}
+          <Link href="/register" className="font-medium text-brand-teal hover:text-[#006066]">
+            Sign up
+          </Link>
         </p>
       </div>
     </div>

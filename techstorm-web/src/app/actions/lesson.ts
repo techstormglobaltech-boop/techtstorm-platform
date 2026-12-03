@@ -19,7 +19,8 @@ export async function markLessonComplete(lessonId: string, completed: boolean = 
       body: JSON.stringify({ completed }),
     });
     
-    revalidatePath("/learn/[id]");
+    revalidatePath("/learn/[id]", "page");
+    revalidatePath("/mentee");
     return { success: true };
   } catch (error) {
     console.error("Failed to mark lesson complete:", error);

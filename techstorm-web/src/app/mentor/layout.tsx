@@ -17,30 +17,32 @@ export default async function MentorLayout({
   let session;
   try {
     session = await auth();
-  } catch (error) {
+  } catch {
     redirect("/login?reason=session_expired&callbackUrl=/mentor");
   }
 
   const isExpired = session?.error === "SessionExpired";
   if (!session?.user || isExpired) {
-    redirect(isExpired ? "/login?reason=session_expired&callbackUrl=/mentor" : "/login?callbackUrl=/mentor");
+    redirect(
+      isExpired
+        ? "/login?reason=session_expired&callbackUrl=/mentor"
+        : "/login?callbackUrl=/mentor"
+    );
   }
 
-  // Strict Role Check: Only MENTOR or ADMIN may access the instructor portal
   if (session.user.role !== UserRole.MENTOR && session.user.role !== UserRole.ADMIN) {
     redirect("/mentee");
   }
 
   const profile = await getMyProfile();
+  // Explicitly pick safe fields so backend accessToken is never serialized to Client Components
   const currentUser = {
-    ...session.user,
-    ...(profile?.name ? { name: profile.name } : {}),
-    ...(profile?.image ? { image: profile.image } : {}),
+    id: session.user.id,
+    name: profile?.name ?? session.user.name,
+    email: session.user.email,
+    image: profile?.image ?? session.user.image,
+    role: session.user.role,
   };
 
-  return (
-    <MentorLayoutClient user={currentUser}>
-      {children}
-    </MentorLayoutClient>
-  );
+  return <MentorLayoutClient user={currentUser}>{children}</MentorLayoutClient>;
 }

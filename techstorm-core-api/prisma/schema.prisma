@@ -96,6 +96,9 @@ model Course {
   
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([instructorId])
+  @@index([status, createdAt])
 }
 
 model Meeting {
@@ -117,6 +120,10 @@ model Meeting {
   status      MeetingStatus @default(SCHEDULED)
 
   createdAt   DateTime @default(now())
+
+  @@index([mentorId, startTime])
+  @@index([menteeId, startTime])
+  @@index([courseId])
 }
 
 model Module {
@@ -128,6 +135,8 @@ model Module {
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   lessons  Lesson[]
+
+  @@index([courseId, position])
 }
 
 enum VideoType {
@@ -163,6 +172,8 @@ model Lesson {
   quizzes      Quiz[]
   assignments  Assignment[]
   attachments  LessonAttachment[]
+
+  @@index([moduleId, position])
 }
 
 model LessonAttachment {
@@ -223,6 +234,8 @@ model QuizAttempt {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId, quizId])
 }
 
 enum SubmissionStatus {
@@ -244,6 +257,9 @@ model AssignmentSubmission {
 
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, assignmentId])
+  @@index([assignmentId, status])
 }
 
 model LessonProgress {
@@ -258,6 +274,7 @@ model LessonProgress {
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@unique([userId, lessonId])
+  @@index([lessonId])
 }
 
 model Enrollment {
@@ -273,6 +290,8 @@ model Enrollment {
   course           Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@unique([userId, courseId])
+  @@index([courseId, status])
+  @@index([userId, status])
 }
 
 model Comment {
@@ -382,6 +401,8 @@ model BlogPost {
   publishedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, publishedAt])
 }
 
 model LegalDocument {

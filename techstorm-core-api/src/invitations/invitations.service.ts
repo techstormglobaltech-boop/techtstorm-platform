@@ -1,8 +1,14 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
+import { resolveFrontendUrl } from '../auth/jwt-secret.util';
 
 @Injectable()
 export class InvitationsService {
@@ -12,33 +18,43 @@ export class InvitationsService {
     private configService: ConfigService,
   ) {}
 
-  async inviteStudent(courseId: string, email: string) {
+  async inviteStudent(userId: string, role: string, courseId: string, email: string) {
+    const normalizedEmail = (email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
+      throw new BadRequestException('A valid student email is required.');
+    }
+
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },
-      select: { title: true },
+      select: { title: true, instructorId: true },
     });
 
     if (!course) throw new NotFoundException('Course not found');
+    if (role !== 'ADMIN' && course.instructorId !== userId) {
+      throw new ForbiddenException('You can only invite students to courses you instruct.');
+    }
 
     const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await this.prisma.courseInvitation.create({
       data: {
-        email,
+        email: normalizedEmail,
         token,
         courseId,
         expiresAt,
       },
     });
 
-    const webUrl = this.configService.get<string>('NEXT_PUBLIC_APP_URL') || 'http://localhost:3000';
+    const webUrl = resolveFrontendUrl(this.configService);
     const inviteLink = `${webUrl}/invite/accept?token=${token}`;
-    
-    return this.mailService.sendInvitationEmail(email, course.title, inviteLink);
+
+    return this.mailService.sendInvitationEmail(normalizedEmail, course.title, inviteLink);
   }
 
-  async acceptInvitation(userId: string, token: string) {
+  async acceptInvitation(userId: string, userEmail: string, token: string) {
+    if (!token) throw new BadRequestException('Missing invitation token.');
+
     const invitation = await this.prisma.courseInvitation.findUnique({
       where: { token },
       include: { course: true },
@@ -47,21 +63,29 @@ export class InvitationsService {
     if (!invitation) throw new BadRequestException('Invalid invitation link.');
     if (invitation.expiresAt < new Date()) throw new BadRequestException('Invitation has expired.');
 
-    const enrollment = await this.prisma.enrollment.upsert({
-      where: {
-        userId_courseId: {
+    if (invitation.email.trim().toLowerCase() !== (userEmail || '').trim().toLowerCase()) {
+      throw new ForbiddenException(
+        'This invitation was issued for a different email address. Please sign in with the invited account.',
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.enrollment.upsert({
+        where: {
+          userId_courseId: {
+            userId,
+            courseId: invitation.courseId,
+          },
+        },
+        update: { status: 'APPROVED' },
+        create: {
           userId,
           courseId: invitation.courseId,
+          status: 'APPROVED',
         },
-      },
-      update: {},
-      create: {
-        userId,
-        courseId: invitation.courseId,
-      },
-    });
-
-    await this.prisma.courseInvitation.delete({ where: { id: invitation.id } });
+      }),
+      this.prisma.courseInvitation.delete({ where: { id: invitation.id } }),
+    ]);
 
     return { success: true, courseId: invitation.courseId };
   }

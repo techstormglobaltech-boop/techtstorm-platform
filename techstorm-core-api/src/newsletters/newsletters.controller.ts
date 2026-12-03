@@ -1,5 +1,9 @@
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { UserRole } from '@prisma/client';
 import { NewslettersService } from './newsletters.service';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
 
 @Controller('newsletters')
 export class NewslettersController {
@@ -15,8 +19,9 @@ export class NewslettersController {
     return this.newslettersService.getLatest();
   }
 
-  // Manual trigger endpoint for testing
   @Post('trigger')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.ADMIN)
   triggerGeneration() {
     return this.newslettersService.generateNewsletterNow();
   }

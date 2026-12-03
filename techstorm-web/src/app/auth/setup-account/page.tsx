@@ -34,7 +34,8 @@ function SetupContent() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/setup-account`, {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+      const res = await fetch(`${apiUrl}/auth/setup-account`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -94,6 +95,7 @@ function SetupContent() {
                     label="Upload Profile Photo"
                     bucket="course-content"
                     accept="image/*"
+                    inviteToken={token || undefined}
                     onUploadComplete={(url) => setFormData({ ...formData, image: url })}
                 />
              </div>

@@ -64,11 +64,17 @@ export async function reorderModules(courseId: string, orderedModuleIds: string[
 }
 
 // LESSON ACTIONS
-export async function createLesson(moduleId: string, title: string, courseId: string, type: string = "VIDEO") {
+export async function createLesson(
+  moduleId: string,
+  title: string,
+  courseId: string,
+  type: string = "VIDEO",
+  textContent?: string
+) {
   try {
     await fetchApi("/content/lessons", {
       method: "POST",
-      body: JSON.stringify({ moduleId, title, courseId, type }),
+      body: JSON.stringify({ moduleId, title, courseId, type, textContent }),
     });
 
     revalidatePath(`/mentor/courses/${courseId}`);

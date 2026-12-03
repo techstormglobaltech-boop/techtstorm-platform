@@ -2,20 +2,23 @@
 
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
+import toast from "react-hot-toast";
+import {
+  getAllAdminBlogPosts,
+  saveBlogPost,
+  deleteBlogPost,
+  enhanceBlogWithAi,
+} from "@/app/actions/blog";
 import "@uiw/react-md-editor/markdown-editor.css";
 import "@uiw/react-markdown-preview/markdown.css";
 
-const MDEditor = dynamic(
-  () => import("@uiw/react-md-editor"),
-  { ssr: false }
-);
+const MDEditor = dynamic(() => import("@uiw/react-md-editor"), { ssr: false });
 
-export default function BlogManager({ token }: { token?: string }) {
+export default function BlogManager() {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
-  
-  // Editor State
+
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
@@ -33,57 +36,46 @@ export default function BlogManager({ token }: { token?: string }) {
   const fetchPosts = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/blog/admin/all`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setPosts(data);
-      }
+      const data = await getAllAdminBlogPosts();
+      setPosts(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
+      toast.error("Failed to load blog posts.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleSave = async () => {
+    if (!title.trim()) {
+      toast.error("Post title is required.");
+      return;
+    }
     setIsSaving(true);
     try {
-      const url = currentId 
-        ? `${process.env.NEXT_PUBLIC_API_URL}/blog/${currentId}`
-        : `${process.env.NEXT_PUBLIC_API_URL}/blog`;
-      
-      const method = currentId ? "PATCH" : "POST";
-      
-      const body = {
+      const result = await saveBlogPost(currentId, {
         title,
         excerpt,
         content,
         coverImage,
-        tags: tags.split(",").map(t => t.trim()).filter(t => t),
-        isPublished
-      };
-
-      const res = await fetch(url, {
-        method,
-        headers: { 
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}` 
-        },
-        body: JSON.stringify(body)
+        tags: tags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+        isPublished,
       });
 
-      if (res.ok) {
+      if (result.success) {
+        toast.success(currentId ? "Post updated." : "Post created.");
         setIsEditing(false);
         resetForm();
-        fetchPosts();
+        await fetchPosts();
       } else {
-        alert("Failed to save post");
+        toast.error(result.error || "Failed to save post.");
       }
     } catch (err) {
       console.error(err);
-      alert("An error occurred while saving.");
+      toast.error("An error occurred while saving.");
     } finally {
       setIsSaving(false);
     }
@@ -102,14 +94,12 @@ export default function BlogManager({ token }: { token?: string }) {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this post?")) return;
-    try {
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL}/blog/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      fetchPosts();
-    } catch (err) {
-      console.error(err);
+    const result = await deleteBlogPost(id);
+    if (result.success) {
+      toast.success("Post deleted.");
+      await fetchPosts();
+    } else {
+      toast.error(result.error || "Failed to delete post.");
     }
   };
 
@@ -125,28 +115,24 @@ export default function BlogManager({ token }: { token?: string }) {
 
   const handleAiDraft = async () => {
     if (!title && !content) {
-      alert("Please provide a title or brief outline in the content area first.");
+      toast.error("Provide a title or brief outline first.");
       return;
     }
     setIsGeneratingAi(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/blog/ai/enhance`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}` 
-        },
-        body: JSON.stringify({ outline: title + "\n" + content })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        // Assuming AI returns { title, content, excerpt, tags }
-        if (data.content) setContent(data.content);
-        if (data.title) setTitle(data.title);
+      const res = await enhanceBlogWithAi(`${title}\n${content}`);
+      if (res.success && res.data) {
+        if (res.data.content) setContent(res.data.content);
+        if (res.data.title) setTitle(res.data.title);
+        if (res.data.excerpt) setExcerpt(res.data.excerpt);
+        if (Array.isArray(res.data.tags)) setTags(res.data.tags.join(", "));
+        toast.success("Draft enhanced with AI.");
+      } else {
+        toast.error(res.error || "AI drafting failed.");
       }
     } catch (err) {
       console.error(err);
-      alert("AI drafting failed.");
+      toast.error("AI drafting failed.");
     } finally {
       setIsGeneratingAi(false);
     }
@@ -159,7 +145,7 @@ export default function BlogManager({ token }: { token?: string }) {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("bucket", "course-content"); // Using existing bucket or we can create a new one
+      formData.append("bucket", "course-content");
 
       const res = await fetch("/api/upload", {
         method: "POST",
@@ -168,13 +154,16 @@ export default function BlogManager({ token }: { token?: string }) {
 
       if (res.ok) {
         const data = await res.json();
-        if (data.url) setCoverImage(data.url);
+        if (data.url) {
+          setCoverImage(data.url);
+          toast.success("Cover image uploaded.");
+        }
       } else {
-        alert("Image upload failed.");
+        toast.error("Image upload failed.");
       }
     } catch (err) {
       console.error(err);
-      alert("Error uploading image.");
+      toast.error("Error uploading image.");
     }
   };
 
@@ -186,22 +175,31 @@ export default function BlogManager({ token }: { token?: string }) {
             {currentId ? "Edit Post" : "Create New Post"}
           </h3>
           <div className="flex gap-3">
-            <button 
-              onClick={() => { setIsEditing(false); resetForm(); }}
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditing(false);
+                resetForm();
+              }}
               className="px-4 py-2 border rounded-lg text-slate-600 hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-slate-100 transition-all"
               disabled={isSaving}
             >
               Cancel
             </button>
-            <button 
+            <button
+              type="button"
               onClick={handleSave}
               disabled={isSaving}
               className="px-4 py-2 bg-brand-teal text-white rounded-lg hover:bg-[#006066] focus:outline-none focus:ring-4 focus:ring-brand-teal/20 transition-all flex items-center gap-2"
             >
               {isSaving ? (
-                <><i className="fas fa-spinner fa-spin"></i> Saving...</>
+                <>
+                  <i className="fas fa-spinner fa-spin"></i> Saving...
+                </>
               ) : (
-                <><i className="fas fa-save"></i> Save Post</>
+                <>
+                  <i className="fas fa-save"></i> Save Post
+                </>
               )}
             </button>
           </div>
@@ -211,10 +209,10 @@ export default function BlogManager({ token }: { token?: string }) {
           <div className="md:col-span-2 space-y-6">
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Post Title</label>
-              <input 
-                type="text" 
-                value={title} 
-                onChange={e => setTitle(e.target.value)} 
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
                 className="w-full p-4 border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-slate-50 hover:bg-white transition-all text-lg font-medium text-brand-dark"
                 placeholder="E.g., The Future of AI in Education"
               />
@@ -222,24 +220,28 @@ export default function BlogManager({ token }: { token?: string }) {
             <div>
               <div className="flex justify-between items-center mb-2">
                 <label className="block text-sm font-bold text-slate-700">Article Content</label>
-                <button 
+                <button
+                  type="button"
                   onClick={handleAiDraft}
                   disabled={isGeneratingAi}
                   className="text-xs bg-brand-amber text-white font-bold px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-[#d97706] transition-all shadow-sm shadow-brand-amber/20 focus:outline-none focus:ring-4 focus:ring-brand-amber/20"
                 >
-                  <i className={`fas ${isGeneratingAi ? 'fa-spinner fa-spin' : 'fa-magic'}`}></i>
-                  {isGeneratingAi ? 'Enhancing with AI...' : 'Enhance with AI'}
+                  <i className={`fas ${isGeneratingAi ? "fa-spinner fa-spin" : "fa-magic"}`}></i>
+                  {isGeneratingAi ? "Enhancing with AI..." : "Enhance with AI"}
                 </button>
               </div>
-              <div data-color-mode="light" className="rounded-xl overflow-hidden border border-slate-200 focus-within:ring-4 focus-within:ring-brand-teal/10 focus-within:border-brand-teal transition-all">
+              <div
+                data-color-mode="light"
+                className="rounded-xl overflow-hidden border border-slate-200 focus-within:ring-4 focus-within:ring-brand-teal/10 focus-within:border-brand-teal transition-all"
+              >
                 <MDEditor
                   value={content}
                   onChange={(val) => setContent(val || "")}
                   height={600}
                   previewOptions={{
-                    className: "prose prose-slate max-w-none"
+                    className: "prose prose-slate max-w-none",
                   }}
-                  style={{ border: 'none', boxShadow: 'none' }}
+                  style={{ border: "none", boxShadow: "none" }}
                 />
               </div>
             </div>
@@ -250,12 +252,12 @@ export default function BlogManager({ token }: { token?: string }) {
               <i className="fas fa-sliders-h text-brand-teal"></i>
               Publishing Settings
             </h4>
-            
+
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Short Excerpt</label>
-              <textarea 
-                value={excerpt} 
-                onChange={e => setExcerpt(e.target.value)} 
+              <textarea
+                value={excerpt}
+                onChange={(e) => setExcerpt(e.target.value)}
                 className="w-full p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-white transition-all text-sm text-slate-600 resize-none"
                 rows={4}
                 placeholder="A compelling summary for social media previews..."
@@ -265,10 +267,10 @@ export default function BlogManager({ token }: { token?: string }) {
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Cover Image</label>
               <div className="flex items-center gap-2 mb-3">
-                <input 
-                  type="text" 
-                  value={coverImage} 
-                  onChange={e => setCoverImage(e.target.value)} 
+                <input
+                  type="text"
+                  value={coverImage}
+                  onChange={(e) => setCoverImage(e.target.value)}
                   className="w-full p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-white transition-all text-sm"
                   placeholder="Paste URL..."
                 />
@@ -280,17 +282,21 @@ export default function BlogManager({ token }: { token?: string }) {
               {coverImage && (
                 <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-inner group">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={coverImage} alt="Cover Preview" className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" />
+                  <img
+                    src={coverImage}
+                    alt="Cover Preview"
+                    className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
+                  />
                 </div>
               )}
             </div>
 
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-2">Tags</label>
-              <input 
-                type="text" 
-                value={tags} 
-                onChange={e => setTags(e.target.value)} 
+              <input
+                type="text"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
                 className="w-full p-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-brand-teal/10 focus:border-brand-teal bg-white transition-all text-sm"
                 placeholder="React, AI, Career"
               />
@@ -299,10 +305,10 @@ export default function BlogManager({ token }: { token?: string }) {
             <div className="pt-4 border-t border-slate-200">
               <label className="flex items-center gap-3 cursor-pointer group">
                 <div className="relative flex items-center">
-                  <input 
-                    type="checkbox" 
-                    checked={isPublished} 
-                    onChange={e => setIsPublished(e.target.checked)} 
+                  <input
+                    type="checkbox"
+                    checked={isPublished}
+                    onChange={(e) => setIsPublished(e.target.checked)}
                     className="peer sr-only"
                   />
                   <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-teal"></div>
@@ -322,7 +328,8 @@ export default function BlogManager({ token }: { token?: string }) {
     <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
       <div className="p-6 border-b border-slate-100 flex justify-between items-center">
         <h3 className="font-bold text-lg text-brand-dark">All Blog Posts</h3>
-        <button 
+        <button
+          type="button"
           onClick={() => setIsEditing(true)}
           className="bg-brand-teal text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-[#006066] transition-colors flex items-center gap-2"
         >
@@ -359,22 +366,34 @@ export default function BlogManager({ token }: { token?: string }) {
               posts.map((post) => (
                 <tr key={post.id} className="hover:bg-slate-50 transition-colors">
                   <td className="p-4 font-medium text-brand-dark">{post.title}</td>
-                  <td className="p-4 text-slate-600">{post.author?.name || 'Unknown'}</td>
+                  <td className="p-4 text-slate-600">{post.author?.name || "Unknown"}</td>
                   <td className="p-4">
                     {post.isPublished ? (
-                      <span className="px-2 py-1 bg-green-100 text-green-700 rounded-full text-xs font-semibold">Published</span>
+                      <span className="px-2 py-1 bg-green-100 text-green-700 rounded-full text-xs font-semibold">
+                        Published
+                      </span>
                     ) : (
-                      <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs font-semibold">Draft</span>
+                      <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs font-semibold">
+                        Draft
+                      </span>
                     )}
                   </td>
                   <td className="p-4 text-slate-500">
                     {new Date(post.createdAt).toLocaleDateString()}
                   </td>
                   <td className="p-4 text-right space-x-3">
-                    <button onClick={() => handleEdit(post)} className="text-blue-500 hover:text-blue-700">
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(post)}
+                      className="text-blue-500 hover:text-blue-700"
+                    >
                       <i className="fas fa-edit"></i>
                     </button>
-                    <button onClick={() => handleDelete(post.id)} className="text-red-500 hover:text-red-700">
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(post.id)}
+                      className="text-red-500 hover:text-red-700"
+                    >
                       <i className="fas fa-trash"></i>
                     </button>
                   </td>

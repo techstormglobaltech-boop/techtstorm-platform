@@ -18,7 +18,7 @@ export async function markLessonComplete(lessonId: string, completed: boolean = 
       body: JSON.stringify({ completed }),
     });
     
-    revalidatePath("/learn/[id]");
+    revalidatePath("/learn/[id]", "page");
     revalidatePath("/mentee");
     return { success: true };
   } catch (error) {
@@ -50,7 +50,7 @@ export async function leaveCourse(courseId: string) {
       method: "DELETE",
     });
     revalidatePath("/mentee/my-courses");
-    revalidatePath("/mentee/dashboard");
+    revalidatePath("/mentee");
     return { success: true };
   } catch (error) {
     return { error: "Failed to leave course" };

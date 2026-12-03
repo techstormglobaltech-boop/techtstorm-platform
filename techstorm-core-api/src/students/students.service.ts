@@ -47,39 +47,16 @@ export class StudentsService {
   }
 
   async getCourseContent(userId: string, courseId: string, userRole?: string) {
-    const course = await this.prisma.course.findUnique({
+    const courseMeta = await this.prisma.course.findUnique({
       where: { id: courseId },
-      include: {
-        modules: {
-          orderBy: { position: 'asc' },
-          include: {
-            lessons: {
-              orderBy: { position: 'asc' },
-              include: {
-                attachments: true,
-                userProgress: { where: { userId } },
-                quizzes: {
-                  include: {
-                    questions: { include: { options: true } }
-                  }
-                },
-                assignments: {
-                  include: {
-                    submissions: { where: { userId } }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+      select: { id: true, status: true, instructorId: true },
     });
 
-    if (!course) return null;
+    if (!courseMeta) return null;
 
-    // Only allow viewing published courses, unless user is ADMIN or the instructor
-    const isPrivileged = userRole === 'ADMIN' || course.instructorId === userId;
-    if (course.status !== 'PUBLISHED' && !isPrivileged) {
+    // Authorize BEFORE loading the full curriculum tree
+    const isPrivileged = userRole === 'ADMIN' || courseMeta.instructorId === userId;
+    if (courseMeta.status !== 'PUBLISHED' && !isPrivileged) {
       return null;
     }
 
@@ -94,10 +71,50 @@ export class StudentsService {
         throw new UnauthorizedException(
           enrollment?.status === 'PENDING'
             ? 'Your enrollment is pending instructor approval.'
-            : 'You are not enrolled in this course.'
+            : 'You are not enrolled in this course.',
         );
       }
     }
+
+    const course = await this.prisma.course.findUnique({
+      where: { id: courseId },
+      include: {
+        modules: {
+          orderBy: { position: 'asc' },
+          include: {
+            lessons: {
+              orderBy: { position: 'asc' },
+              include: {
+                attachments: true,
+                userProgress: { where: { userId } },
+                quizzes: {
+                  include: {
+                    questions: {
+                      select: {
+                        id: true,
+                        text: true,
+                        quizId: true,
+                        options: true,
+                      },
+                    },
+                  },
+                },
+                assignments: {
+                  include: {
+                    submissions: {
+                      where: { userId },
+                      orderBy: { updatedAt: 'desc' },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!course) return null;
 
     let completedCount = 0;
     let totalCount = 0;
@@ -231,10 +248,13 @@ export class StudentsService {
     });
   }
 
-  async submitQuiz(userId: string, quizId: string, score: number, totalQuestions: number) {
+  async submitQuiz(userId: string, quizId: string, answers: Record<string, string>) {
     const quiz = await this.prisma.quiz.findUnique({
       where: { id: quizId },
-      select: { lesson: { select: { module: { select: { courseId: true } } } } },
+      include: {
+        lesson: { select: { module: { select: { courseId: true } } } },
+        questions: { select: { id: true, correctAnswer: true } },
+      },
     });
 
     if (!quiz) {
@@ -243,7 +263,21 @@ export class StudentsService {
 
     await this.verifyCourseAccess(userId, quiz.lesson.module.courseId);
 
-    return this.prisma.quizAttempt.create({
+    const safeAnswers = answers && typeof answers === 'object' ? answers : {};
+    const totalQuestions = quiz.questions.length;
+    let score = 0;
+
+    for (const q of quiz.questions) {
+      const submitted = safeAnswers[q.id];
+      if (
+        typeof submitted === 'string' &&
+        submitted.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase()
+      ) {
+        score++;
+      }
+    }
+
+    const attempt = await this.prisma.quizAttempt.create({
       data: {
         userId,
         quizId,
@@ -251,9 +285,16 @@ export class StudentsService {
         totalQuestions,
       },
     });
+
+    const percentage = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 100;
+    return {
+      ...attempt,
+      percentage,
+      passed: percentage >= 70,
+    };
   }
 
-  async submitAssignment(userId: string, assignmentId: string, content: string) {
+  async submitAssignment(userId: string, assignmentId: string, content: string, fileUrl?: string) {
     const assignment = await this.prisma.assignment.findUnique({
       where: { id: assignmentId },
       select: { lesson: { select: { module: { select: { courseId: true } } } } },
@@ -266,18 +307,38 @@ export class StudentsService {
     await this.verifyCourseAccess(userId, assignment.lesson.module.courseId);
 
     const existing = await this.prisma.assignmentSubmission.findFirst({
-      where: { userId, assignmentId, status: 'PENDING' }
+      where: { userId, assignmentId },
+      orderBy: { submittedAt: 'desc' },
     });
+
+    let isDraft = false;
+    try {
+      const parsed = JSON.parse(content);
+      if (parsed?.isDraft) {
+        isDraft = true;
+      }
+    } catch {}
 
     if (existing) {
       return this.prisma.assignmentSubmission.update({
         where: { id: existing.id },
-        data: { content, submittedAt: new Date() }
+        data: {
+          content,
+          fileUrl: fileUrl !== undefined ? fileUrl : existing.fileUrl,
+          status: isDraft ? existing.status : 'PENDING',
+          grade: isDraft ? existing.grade : null,
+          submittedAt: isDraft ? existing.submittedAt : new Date(),
+        },
       });
     }
 
     return this.prisma.assignmentSubmission.create({
-      data: { userId, assignmentId, content }
+      data: {
+        userId,
+        assignmentId,
+        content,
+        fileUrl: fileUrl || null,
+      },
     });
   }
 
@@ -469,15 +530,21 @@ export class StudentsService {
 
           lesson.assignments.forEach((assign) => {
             const submission = assign.submissions[0];
+            let isDraft = false;
+            try {
+              const parsed = JSON.parse(submission?.content || '');
+              if (parsed?.isDraft === true) isDraft = true;
+            } catch {}
+
             assignments.push({
               id: assign.id,
               title: assign.title,
               lessonId: lesson.id,
               lessonTitle: lesson.title,
-              status: submission ? submission.status : 'Not Submitted',
-              grade: submission?.grade || null,
-              feedback: submission?.feedback || null,
-              submittedAt: submission?.submittedAt || null,
+              status: submission && !isDraft ? submission.status : 'Not Submitted',
+              grade: isDraft ? null : submission?.grade || null,
+              feedback: isDraft ? null : submission?.feedback || null,
+              submittedAt: submission && !isDraft ? submission?.submittedAt || null : null,
             });
           });
         });
