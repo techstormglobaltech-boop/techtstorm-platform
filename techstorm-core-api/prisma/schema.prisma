@@ -75,6 +75,7 @@ model User {
   meetings        Meeting[] @relation("MentorMeetings")
   menteeMeetings  Meeting[] @relation("MenteeMeetings")
   blogPosts       BlogPost[]
+  certificates    CourseCertificate[]
 }
 
 model Course {
@@ -89,10 +90,11 @@ model Course {
   instructorId String
   instructor   User   @relation("InstructorCourses", fields: [instructorId], references: [id], onDelete: Cascade)
 
-  modules     Module[]
-  enrollments Enrollment[]
-  meetings    Meeting[]
-  invitations CourseInvitation[]
+  modules      Module[]
+  enrollments  Enrollment[]
+  meetings     Meeting[]
+  invitations  CourseInvitation[]
+  certificates CourseCertificate[]
   
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -263,12 +265,13 @@ model AssignmentSubmission {
 }
 
 model LessonProgress {
-  id          String   @id @default(cuid())
-  userId      String
-  lessonId    String
-  isCompleted Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt @default(now())
+  id            String   @id @default(cuid())
+  userId        String
+  lessonId      String
+  isCompleted   Boolean  @default(false)
+  notebookState String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
@@ -411,4 +414,24 @@ model LegalDocument {
   title       String
   content     String   @db.Text
   updatedAt   DateTime @updatedAt
+}
+
+model CourseCertificate {
+  id                String   @id @default(cuid())
+  certificateNumber String   @unique
+  userId            String
+  courseId          String
+  issuedAt          DateTime @default(now())
+  algorithm         String   @default("ML-DSA-65+Ed25519")
+  keyId             String
+  payloadJson       String   @db.Text
+  mlDsaSignature    String   @db.Text
+  ed25519Signature  String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@index([courseId])
 }

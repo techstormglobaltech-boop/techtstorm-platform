@@ -17,6 +17,15 @@ export class StudentsController {
     return this.studentsService.markComplete(req.user.userId, lessonId, completed);
   }
 
+  @Post('lessons/:id/notebook')
+  saveLessonNotebook(
+    @Request() req,
+    @Param('id') lessonId: string,
+    @Body('content') content: string,
+  ) {
+    return this.studentsService.saveLessonNotebook(req.user.userId, lessonId, content);
+  }
+
   @Post('enroll')
   enroll(
     @Request() req,

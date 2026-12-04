@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { leaveCourse } from "@/app/actions/learning";
+import { issueCourseCertificate } from "@/app/actions/certificates";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
@@ -16,6 +17,19 @@ export default function MyCoursesList({ initialCourses }: MyCoursesListProps) {
   const [isPending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState("In Progress");
   const [courseToLeave, setCourseToLeave] = useState<string | null>(null);
+  const [claimingCertId, setClaimingCertId] = useState<string | null>(null);
+
+  const handleViewCertificate = async (courseId: string) => {
+    setClaimingCertId(courseId);
+    const res = await issueCourseCertificate(courseId);
+    setClaimingCertId(null);
+
+    if (res.success && res.certificate?.certificateNumber) {
+      router.push(`/verify/${res.certificate.certificateNumber}`);
+    } else {
+      toast.error(res.error || "Unable to load certificate.");
+    }
+  };
 
   const filteredCourses = initialCourses.filter(course => {
     if (activeTab === "All") return true;
@@ -148,8 +162,14 @@ export default function MyCoursesList({ initialCourses }: MyCoursesListProps) {
                                     Declined — Re-apply for Course
                                 </Link>
                             ) : course.progress === 100 ? (
-                                <button className="w-full py-2.5 border border-brand-teal text-brand-teal font-semibold rounded-lg hover:bg-brand-teal hover:text-white transition-colors flex items-center justify-center gap-2">
-                                    <i className="fas fa-certificate"></i> View Certificate
+                                <button
+                                    type="button"
+                                    disabled={claimingCertId === course.id}
+                                    onClick={() => handleViewCertificate(course.id)}
+                                    className="w-full py-2.5 border border-brand-teal text-brand-teal font-semibold rounded-lg hover:bg-brand-teal hover:text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                                >
+                                    <i className={`fas ${claimingCertId === course.id ? "fa-spinner fa-spin" : "fa-certificate"}`}></i>
+                                    {claimingCertId === course.id ? "Signing Certificate..." : "View PQC Certificate"}
                                 </button>
                             ) : (
                                 <Link 

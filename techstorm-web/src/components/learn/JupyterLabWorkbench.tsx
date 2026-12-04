@@ -35,6 +35,7 @@ interface JupyterLabWorkbenchProps {
   onMarkComplete: () => Promise<void>;
   isCompleting?: boolean;
   onSubmitLab: (assignmentId: string, submissionSummary: string, fileUrl?: string | null) => Promise<void>;
+  onSaveNotebook?: (lessonId: string, content: string) => Promise<void>;
   isSubmittingLab: boolean;
 }
 
@@ -127,6 +128,7 @@ export default function JupyterLabWorkbench({
   onMarkComplete,
   isCompleting = false,
   onSubmitLab,
+  onSaveNotebook,
   isSubmittingLab,
 }: JupyterLabWorkbenchProps) {
   const labConfig: JupyterLabConfig = useMemo(
@@ -143,6 +145,15 @@ export default function JupyterLabWorkbench({
 
   const assignment = activeLesson.assignments?.[0];
   const existingSubmission = assignment?.submissions?.[0];
+  const lessonProgress = activeLesson.userProgress?.[0];
+  const cloudNotebookRaw = existingSubmission?.content || lessonProgress?.notebookState || null;
+  const cloudTimestamp = Math.max(
+    existingSubmission?.updatedAt ? new Date(existingSubmission.updatedAt).getTime() : 0,
+    existingSubmission?.submittedAt ? new Date(existingSubmission.submittedAt).getTime() : 0,
+    lessonProgress?.notebookState && lessonProgress?.updatedAt
+      ? new Date(lessonProgress.updatedAt).getTime()
+      : 0
+  );
 
   const parsedSubmissionData = useMemo(() => {
     if (!existingSubmission?.content) return null;
@@ -281,12 +292,10 @@ export default function JupyterLabWorkbench({
     }
 
     const serverCells = extractCellsFromSubmission(
-      existingSubmission?.content,
+      cloudNotebookRaw,
       labConfig.cells
     );
-    const serverTimestamp = existingSubmission?.submittedAt
-      ? new Date(existingSubmission.submittedAt).getTime()
-      : 0;
+    const serverTimestamp = cloudTimestamp;
 
     const mentorMap = new Map(
       (labConfig.cells || []).map((mc) => [mc.id, mc])
@@ -336,7 +345,7 @@ export default function JupyterLabWorkbench({
       setCells(synced);
       setSelectedCellId(synced[1]?.id || synced[0]?.id || "");
       setTestResults({});
-      setLastSavedAt(existingSubmission ? "Synced with Cloud" : "Saved locally");
+      setLastSavedAt(cloudNotebookRaw ? "Synced with Cloud" : "Saved locally");
       return;
     }
 
@@ -347,8 +356,8 @@ export default function JupyterLabWorkbench({
     setLastSavedAt("Starter Code");
   }, [
     activeLesson?.id,
-    existingSubmission?.content,
-    existingSubmission?.submittedAt,
+    cloudNotebookRaw,
+    cloudTimestamp,
     labConfig.cells,
     storageKey,
   ]);
@@ -394,10 +403,12 @@ export default function JupyterLabWorkbench({
     });
   };
 
-  // Explicit Cloud Progress Save (Save Progress to student account)
+  // Explicit Cloud Progress Save (works for ALL lessons: assignments AND video/reading/quiz notebooks)
   const handleSaveProgress = async () => {
     const assignmentId = activeLesson.assignments?.[0]?.id;
-    if (!assignmentId) {
+    const lessonId = activeLesson?.id;
+
+    if (!assignmentId && (!lessonId || !onSaveNotebook)) {
       saveCellsToLocal(cells);
       toast.success("Progress saved locally");
       return;
@@ -446,11 +457,13 @@ export default function JupyterLabWorkbench({
         })),
       };
 
-      await onSubmitLab(
-        assignmentId,
-        JSON.stringify(submissionPayload),
-        attachedFileUrl
-      );
+      const serialized = JSON.stringify(submissionPayload);
+
+      if (assignmentId) {
+        await onSubmitLab(assignmentId, serialized, attachedFileUrl);
+      } else if (lessonId && onSaveNotebook) {
+        await onSaveNotebook(lessonId, serialized);
+      }
 
       const now = Date.now();
       try {
@@ -472,6 +485,7 @@ export default function JupyterLabWorkbench({
         "Notebook progress saved to cloud! You can resume from any browser."
       );
     } catch (err: any) {
+      saveCellsToLocal(cells);
       toast.error(err?.message || "Failed to save progress to cloud");
       setLastSavedAt("Saved locally");
     } finally {
@@ -479,17 +493,18 @@ export default function JupyterLabWorkbench({
     }
   };
 
-  // Keyboard shortcut Ctrl+S / Cmd+S to save to cloud
+  // Keyboard shortcut Ctrl+S / Cmd+S to save to cloud (capture phase so Monaco doesn't swallow it)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
+        e.stopPropagation();
         handleSaveProgress();
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [cells, attachedFileUrl, activeLesson?.assignments, labConfig]);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [cells, attachedFileUrl, activeLesson?.id, activeLesson?.assignments, labConfig]);
 
   const handleRevertCell = (cellId: string) => {
     saveCellsToLocal(

@@ -22,6 +22,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { NewslettersModule } from './newsletters/newsletters.module';
 import { BlogModule } from './blog/blog.module';
 import { LegalModule } from './legal/legal.module';
+import { CertificatesModule } from './certificates/certificates.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { LegalModule } from './legal/legal.module';
     NewslettersModule,
     BlogModule,
     LegalModule,
+    CertificatesModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [],

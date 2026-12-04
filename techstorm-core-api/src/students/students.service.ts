@@ -159,6 +159,40 @@ export class StudentsService {
     });
   }
 
+  async saveLessonNotebook(userId: string, lessonId: string, content: string) {
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new BadRequestException('Notebook content is required.');
+    }
+
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: lessonId },
+      select: { module: { select: { courseId: true } } },
+    });
+
+    if (!lesson) {
+      throw new NotFoundException('Lesson not found.');
+    }
+
+    await this.verifyCourseAccess(userId, lesson.module.courseId);
+
+    return (this.prisma.lessonProgress as any).upsert({
+      where: {
+        userId_lessonId: { userId, lessonId },
+      },
+      update: {
+        notebookState: content,
+        updatedAt: new Date(),
+      },
+      create: {
+        userId,
+        lessonId,
+        isCompleted: false,
+        notebookState: content,
+        updatedAt: new Date(),
+      },
+    });
+  }
+
   async enroll(userId: string, courseId: string, paymentReference?: string) {
     const course = await this.prisma.course.findUnique({
       where: { id: courseId },

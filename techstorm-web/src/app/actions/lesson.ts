@@ -27,3 +27,16 @@ export async function markLessonComplete(lessonId: string, completed: boolean = 
     return { error: "Failed to update progress" };
   }
 }
+
+export async function saveLessonNotebook(lessonId: string, content: string) {
+  try {
+    const saved = await fetchApi(`/students/lessons/${lessonId}/notebook`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    });
+    return { success: true, updatedAt: saved?.updatedAt || new Date().toISOString() };
+  } catch (error: any) {
+    console.error("Failed to save lesson notebook:", error);
+    return { error: error?.message || "Failed to sync notebook to cloud" };
+  }
+}
