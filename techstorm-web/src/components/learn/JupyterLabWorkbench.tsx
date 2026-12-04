@@ -171,6 +171,7 @@ export default function JupyterLabWorkbench({
   const isCloudDraft = Boolean(parsedSubmissionData?.isDraft === true);
   const [localSubmitted, setLocalSubmitted] = useState(false);
   const [isSavingProgress, setIsSavingProgress] = useState(false);
+  const [hasUnsavedCloudChanges, setHasUnsavedCloudChanges] = useState(false);
 
   useEffect(() => {
     setLocalSubmitted(false);
@@ -320,13 +321,28 @@ export default function JupyterLabWorkbench({
       });
     };
 
+    const fingerprint = (list: JupyterCell[]) =>
+      JSON.stringify(
+        list.map((c) => ({
+          id: c.id,
+          type: c.type,
+          source: c.source,
+          stdout: c.output?.stdout || null,
+          error: c.output?.error || null,
+          resultText: c.output?.resultText || null,
+          html: c.output?.html || null,
+          imgCount: c.output?.images?.length || 0,
+        }))
+      );
+
     // Priority 1: Cloud submission or saved draft exists AND (no local cache on this browser OR cloud is newer)
     if (serverCells && (!localCells || serverTimestamp > localUpdatedAt)) {
       const synced = applyMentorLocks(serverCells);
       setCells(synced);
       setSelectedCellId(synced[1]?.id || synced[0]?.id || "");
       setTestResults({});
-      setLastSavedAt("Synced with Cloud");
+      setHasUnsavedCloudChanges(false);
+      setLastSavedAt("Synced to Cloud");
       try {
         localStorage.setItem(
           storageKey,
@@ -342,10 +358,15 @@ export default function JupyterLabWorkbench({
     // Priority 2: Use local storage cache if available
     if (localCells && localCells.length > 0) {
       const synced = applyMentorLocks(localCells);
+      const serverSynced = serverCells ? applyMentorLocks(serverCells) : null;
+      const matchesCloud = Boolean(
+        serverSynced && fingerprint(synced) === fingerprint(serverSynced)
+      );
       setCells(synced);
       setSelectedCellId(synced[1]?.id || synced[0]?.id || "");
       setTestResults({});
-      setLastSavedAt(cloudNotebookRaw ? "Synced with Cloud" : "Saved locally");
+      setHasUnsavedCloudChanges(!matchesCloud);
+      setLastSavedAt(matchesCloud ? "Synced to Cloud" : "Unsaved (Local)");
       return;
     }
 
@@ -353,6 +374,7 @@ export default function JupyterLabWorkbench({
     setCells(labConfig.cells);
     setSelectedCellId(labConfig.cells[1]?.id || labConfig.cells[0]?.id || "");
     setTestResults({});
+    setHasUnsavedCloudChanges(false);
     setLastSavedAt("Starter Code");
   }, [
     activeLesson?.id,
@@ -362,11 +384,22 @@ export default function JupyterLabWorkbench({
     storageKey,
   ]);
 
-  // Persist cell edits to localStorage
+  // Warn learner before closing tab if local changes haven't been synced to cloud yet
+  useEffect(() => {
+    if (!hasUnsavedCloudChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedCloudChanges]);
+
+  // Persist cell edits to localStorage and mark dirty relative to cloud
   const saveCellsToLocal = useCallback(
     (updatedCells: JupyterCell[]) => {
       setCells(updatedCells);
-      setLastSavedAt("Saving...");
+      setHasUnsavedCloudChanges(true);
       try {
         localStorage.setItem(
           storageKey,
@@ -375,7 +408,7 @@ export default function JupyterLabWorkbench({
             cells: updatedCells,
           })
         );
-        setTimeout(() => setLastSavedAt("Saved locally"), 250);
+        setLastSavedAt("Unsaved (Local)");
       } catch {
         setLastSavedAt("Unsaved");
       }
@@ -384,9 +417,11 @@ export default function JupyterLabWorkbench({
   );
 
   const updateCellSource = (cellId: string, newSource: string) => {
+    let didChange = false;
     setCells((prev) => {
       const target = prev.find((c) => c.id === cellId);
-      if (target?.readOnly) return prev;
+      if (!target || target.readOnly || target.source === newSource) return prev;
+      didChange = true;
       const next = prev.map((c) => (c.id === cellId ? { ...c, source: newSource } : c));
       try {
         localStorage.setItem(
@@ -401,6 +436,10 @@ export default function JupyterLabWorkbench({
       }
       return next;
     });
+    if (didChange) {
+      setHasUnsavedCloudChanges(true);
+      setLastSavedAt("Unsaved (Local)");
+    }
   };
 
   // Explicit Cloud Progress Save (works for ALL lessons: assignments AND video/reading/quiz notebooks)
@@ -480,6 +519,7 @@ export default function JupyterLabWorkbench({
         hour: "2-digit",
         minute: "2-digit",
       });
+      setHasUnsavedCloudChanges(false);
       setLastSavedAt(`Synced ${timeStr}`);
       toast.success(
         "Notebook progress saved to cloud! You can resume from any browser."
@@ -487,7 +527,8 @@ export default function JupyterLabWorkbench({
     } catch (err: any) {
       saveCellsToLocal(cells);
       toast.error(err?.message || "Failed to save progress to cloud");
-      setLastSavedAt("Saved locally");
+      setHasUnsavedCloudChanges(true);
+      setLastSavedAt("Unsaved (Local)");
     } finally {
       setIsSavingProgress(false);
     }
@@ -534,7 +575,13 @@ export default function JupyterLabWorkbench({
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-    setLastSavedAt("Starter Code");
+    if (cloudNotebookRaw) {
+      setHasUnsavedCloudChanges(true);
+      setLastSavedAt("Unsaved (Local)");
+    } else {
+      setHasUnsavedCloudChanges(false);
+      setLastSavedAt("Starter Code");
+    }
     toast.success("Notebook reverted to instructor starter code");
   };
 
@@ -560,12 +607,20 @@ export default function JupyterLabWorkbench({
           c.id === cellId ? { ...c, output, executionCount: execCount } : c
         );
         try {
-          localStorage.setItem(storageKey, JSON.stringify(next));
+          localStorage.setItem(
+            storageKey,
+            JSON.stringify({
+              updatedAt: Date.now(),
+              cells: next,
+            })
+          );
         } catch {
           // ignore
         }
         return next;
       });
+      setHasUnsavedCloudChanges(true);
+      setLastSavedAt("Unsaved (Local)");
       setRunningCellId(null);
 
       if (advanceNext && cells[targetIndex + 1]) {
@@ -604,13 +659,25 @@ export default function JupyterLabWorkbench({
         setSelectedCellId(cell.id);
         setRunningCellId(cell.id);
         const { output, execCount } = await runCell(cell.source, idx + 1);
-        setCells((prev) =>
-          prev.map((c) =>
+        setCells((prev) => {
+          const next = prev.map((c) =>
             c.id === cell.id ? { ...c, output, executionCount: execCount } : c
-          )
-        );
+          );
+          try {
+            localStorage.setItem(
+              storageKey,
+              JSON.stringify({
+                updatedAt: Date.now(),
+                cells: next,
+              })
+            );
+          } catch {}
+          return next;
+        });
       }
     }
+    setHasUnsavedCloudChanges(true);
+    setLastSavedAt("Unsaved (Local)");
     setRunningCellId(null);
     setIsRunningAll(false);
 
@@ -930,6 +997,7 @@ export default function JupyterLabWorkbench({
         );
       } catch {}
 
+      setHasUnsavedCloudChanges(false);
       setLastSavedAt("Submitted to Mentor");
       setLocalSubmitted(true);
     }
@@ -1212,15 +1280,31 @@ export default function JupyterLabWorkbench({
                 <button
                   onClick={handleSaveProgress}
                   disabled={isSavingProgress || isSubmittingLab}
-                  className="px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-60 shrink-0"
-                  title="Save progress to your cloud account (Ctrl+S)"
+                  className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-60 shrink-0 ${
+                    hasUnsavedCloudChanges
+                      ? "bg-amber-50 border-amber-300 hover:bg-amber-100 text-amber-900"
+                      : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700"
+                  }`}
+                  title={
+                    hasUnsavedCloudChanges
+                      ? "You have unsaved local changes — Click or press Ctrl+S to sync to cloud"
+                      : "Save progress to your cloud account (Ctrl+S)"
+                  }
                 >
                   {isSavingProgress ? (
                     <i className="fas fa-spinner fa-spin text-sky-600 text-[11px]"></i>
                   ) : (
-                    <i className="fas fa-cloud text-sky-600 text-[11px]"></i>
+                    <i
+                      className={`fas ${
+                        hasUnsavedCloudChanges
+                          ? "fa-cloud-upload-alt text-amber-600"
+                          : "fa-cloud text-sky-600"
+                      } text-[11px]`}
+                    ></i>
                   )}
-                  <span className="hidden xl:inline">Save</span>
+                  <span className="hidden xl:inline">
+                    {hasUnsavedCloudChanges ? "Sync Cloud" : "Saved"}
+                  </span>
                 </button>
                 <button
                   onClick={handlePrimaryAction}
@@ -2102,14 +2186,28 @@ export default function JupyterLabWorkbench({
                       {labConfig.notebookFilename}
                     </span>
                     <span
-                      className={`inline-flex items-center px-1.5 py-0.5 text-[9px] rounded font-medium ${
-                        lastSavedAt.includes("Synced") || lastSavedAt.includes("Submitted")
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] rounded font-medium ${
+                        isSavingProgress || lastSavedAt.includes("Syncing")
+                          ? "bg-sky-50 text-sky-700 border border-sky-200"
+                          : hasUnsavedCloudChanges
+                          ? "bg-amber-50 text-amber-800 border border-amber-300"
+                          : lastSavedAt.includes("Synced") || lastSavedAt.includes("Submitted")
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : lastSavedAt.includes("Syncing") || lastSavedAt.includes("Saving")
-                          ? "bg-amber-50 text-amber-700 border border-amber-200"
                           : "bg-slate-100 text-slate-600 border border-slate-200"
                       }`}
+                      title={
+                        hasUnsavedCloudChanges
+                          ? "Changes are saved in this browser only. Click the cloud button or press Ctrl+S to sync to your cloud account."
+                          : `${labConfig.notebookFilename} • ${lastSavedAt}`
+                      }
                     >
+                      {hasUnsavedCloudChanges && !isSavingProgress && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                      )}
+                      {!hasUnsavedCloudChanges &&
+                        (lastSavedAt.includes("Synced") || lastSavedAt.includes("Submitted")) && (
+                          <i className="fas fa-check text-[8px] text-emerald-600"></i>
+                        )}
                       {lastSavedAt}
                     </span>
                   </div>
@@ -2117,13 +2215,28 @@ export default function JupyterLabWorkbench({
                   <button
                     onClick={handleSaveProgress}
                     disabled={isSavingProgress}
-                    className="px-2 py-1 rounded-md hover:bg-sky-50 text-slate-500 hover:text-sky-600 transition-colors"
-                    title="Save Progress to Cloud (Ctrl+S)"
+                    className={`relative px-2 py-1 rounded-md transition-colors flex items-center gap-1 text-[11px] font-semibold ${
+                      hasUnsavedCloudChanges
+                        ? "bg-amber-50 hover:bg-amber-100 text-amber-700"
+                        : "hover:bg-sky-50 text-slate-500 hover:text-sky-600"
+                    }`}
+                    title={
+                      hasUnsavedCloudChanges
+                        ? "You have unsaved local changes — Click or press Ctrl+S to save to cloud"
+                        : "All changes synced to cloud (Ctrl+S)"
+                    }
                   >
                     {isSavingProgress ? (
                       <i className="fas fa-spinner fa-spin text-sky-600 text-[11px]"></i>
                     ) : (
-                      <i className="fas fa-cloud text-[11px]"></i>
+                      <i
+                        className={`fas ${
+                          hasUnsavedCloudChanges ? "fa-cloud-upload-alt" : "fa-cloud"
+                        } text-[11px]`}
+                      ></i>
+                    )}
+                    {hasUnsavedCloudChanges && !isSavingProgress && (
+                      <span className="hidden md:inline text-[10px]">Sync</span>
                     )}
                   </button>
                   <button
